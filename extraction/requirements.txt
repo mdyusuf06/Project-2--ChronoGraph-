@@ -1,3 +1,0 @@
-# Extraction dependencies placeholder
-# llama-index
-# llama-index-llms-ollama
