@@ -1,12 +1,9 @@
-"""Placeholder FastAPI application for ChronoGraph RAG service."""
+"""FastAPI application entrypoint for ChronoGraph Temporal RAG service."""
 
 from fastapi import FastAPI
 
-# TODO: Integrate LangChain + Neo4j Temporal GraphRAG pipeline.
+from app.routes.health import router as health_router
+
+# TODO: Integrate LangChain + Neo4j Temporal GraphRAG pipeline and /ask routes.
 app = FastAPI(title="ChronoGraph RAG API", version="0.1.0")
-
-
-@app.get("/health")
-def health_check() -> dict[str, str]:
-    """Health check endpoint."""
-    return {"status": "ok"}
+app.include_router(health_router)
