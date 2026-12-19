@@ -67,6 +67,7 @@ export interface GraphEdge {
   /** Provenance ID referencing RawRecord.id */
   source_record_id?: string | null;
   evidence?: string | null;
+  confidence?: number;
   properties?: Record<string, GraphPropertyValue>;
 }
 
@@ -79,6 +80,7 @@ export interface Citation {
   excerpt: string;
   url: string;
   thread_id?: string | null;
+  confidence?: number;
 }
 
 export interface TimeWindow {
@@ -103,4 +105,5 @@ export interface AskResponse {
   edges: GraphEdge[];
   cypher_query?: string | null;
   query_timestamp?: string;
+  confidence?: number;
 }
