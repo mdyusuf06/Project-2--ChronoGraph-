@@ -1,35 +1,38 @@
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg-canvas: #f8fafc;
   --bg-surface: #ffffff;
   --bg-surface-elevated: #f1f5f9;
   --bg-surface-muted: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --accent-primary: #0284c7;
-  --accent-hover: #0369a1;
+  --text-primary: #090d16;
+  --text-secondary: #1e293b;
+  --text-muted: #475569;
+  --accent-primary: #0369a1;
+  --accent-hover: #075985;
   --accent-foreground: #ffffff;
-  --accent-subtle: rgba(2, 132, 199, 0.1);
-  --border-subtle: rgba(15, 23, 42, 0.1);
-  --border-strong: rgba(15, 23, 42, 0.2);
-  --status-verified: #059669;
-  --status-warning: #d97706;
-  --status-alert: #dc2626;
-  --status-timeline: #0284c7;
-  --grid-line: rgba(15, 23, 42, 0.045);
+  --accent-subtle: rgba(3, 105, 161, 0.1);
+  --border-subtle: rgba(15, 23, 42, 0.14);
+  --border-strong: rgba(15, 23, 42, 0.28);
+  --status-verified: #047857;
+  --status-warning: #b45309;
+  --status-alert: #b91c1c;
+  --status-timeline: #0369a1;
+  --grid-line: rgba(15, 23, 42, 0.055);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
+    color-scheme: dark;
     --bg-canvas: #070b14;
     --bg-surface: #0d1424;
     --bg-surface-elevated: #131d33;
@@ -75,6 +78,27 @@
 
 :root.light {
   color-scheme: light;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body,
+  header,
+  main,
+  section,
+  article,
+  aside,
+  div,
+  button,
+  span,
+  p,
+  h1,
+  h2,
+  h3,
+  pre {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
 }
 
 body {

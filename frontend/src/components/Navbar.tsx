@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback } from "react";
+import { useTheme } from "@/src/context/ThemeContext";
 
 export type SessionStatus = "ready" | "analyzing" | "connected" | "error";
 export type DatasetMode = "mock" | "live";
@@ -39,29 +40,6 @@ const SESSION_STATUS_CONFIG: Record<
   },
 };
 
-const THEME_EVENT = "chronograph-theme-change";
-
-function subscribeToTheme(callback: () => void): () => void {
-  const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  window.addEventListener(THEME_EVENT, callback);
-  mediaQuery.addEventListener("change", callback);
-  return () => {
-    window.removeEventListener(THEME_EVENT, callback);
-    mediaQuery.removeEventListener("change", callback);
-  };
-}
-
-function getIsDarkSnapshot(): boolean {
-  const root = document.documentElement;
-  if (root.classList.contains("dark")) return true;
-  if (root.classList.contains("light")) return false;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
-
-function getServerThemeSnapshot(): boolean {
-  return false;
-}
-
 export function Navbar({
   sessionStatus = "ready",
   sessionId = "forensics-aws-gcp-2023",
@@ -69,24 +47,7 @@ export function Navbar({
   onToggleDatasetMode,
   onExportPdf,
 }: NavbarProps) {
-  const isDark = useSyncExternalStore(
-    subscribeToTheme,
-    getIsDarkSnapshot,
-    getServerThemeSnapshot
-  );
-
-  const handleToggleTheme = useCallback(() => {
-    const root = document.documentElement;
-    const nextIsDark = !getIsDarkSnapshot();
-    root.classList.toggle("dark", nextIsDark);
-    root.classList.toggle("light", !nextIsDark);
-    try {
-      window.localStorage.setItem("chronograph-theme", nextIsDark ? "dark" : "light");
-    } catch {
-      // Ignore storage errors in restricted contexts.
-    }
-    window.dispatchEvent(new Event(THEME_EVENT));
-  }, []);
+  const { isDark, toggleTheme } = useTheme();
 
   const handleExportPdf = useCallback(() => {
     if (onExportPdf) {
@@ -171,7 +132,7 @@ export function Navbar({
         {/* Dark mode toggle */}
         <button
           type="button"
-          onClick={handleToggleTheme}
+          onClick={toggleTheme}
           aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
           title={isDark ? "Switch to light mode" : "Switch to dark mode"}
           suppressHydrationWarning
