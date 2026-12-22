@@ -1,35 +1,47 @@
 "use client";
 
 import { useState } from "react";
-import { Navbar, type DatasetMode } from "@/src/components/Navbar";
-import {
-  MOCK_ASK_RESPONSE,
-  PLANTED_FORENSICS_QUESTION,
-} from "@/src/data/mockForensicsData";
+import { Navbar } from "@/src/components/Navbar";
+import { useChronoSession } from "@/src/hooks/useChronoSession";
 
 type VisualizerTab = "graph" | "timeline";
 
 export default function Home() {
-  const [datasetMode, setDatasetMode] = useState<DatasetMode>("mock");
-  const [activeTab, setActiveTab] = useState<VisualizerTab>("graph");
+  const {
+    session_id,
+    sessionStatus,
+    datasetMode,
+    toggleDatasetMode,
+    messages,
+    subgraph,
+    citations,
+    cypherQuery,
+    confidence,
+    isLoading,
+    isStreaming,
+  } = useChronoSession();
 
-  const handleToggleDatasetMode = () => {
-    setDatasetMode((prev) => (prev === "mock" ? "live" : "mock"));
-  };
+  const [activeTab, setActiveTab] = useState<VisualizerTab>("graph");
 
   const handleExportPdf = () => {
     window.print();
   };
 
-  const confidencePct = Math.round((MOCK_ASK_RESPONSE.confidence ?? 0.95) * 100);
+  const confidencePct = Math.round((confidence ?? 0.95) * 100);
+  const latestUserMessage = [...messages]
+    .reverse()
+    .find((msg) => msg.role === "user");
+  const latestAssistantMessage = [...messages]
+    .reverse()
+    .find((msg) => msg.role === "assistant");
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink lg:h-screen lg:overflow-hidden">
       <Navbar
-        sessionStatus={datasetMode === "mock" ? "ready" : "connected"}
-        sessionId="forensics-aws-gcp-2023"
+        sessionStatus={sessionStatus}
+        sessionId={session_id}
         datasetMode={datasetMode}
-        onToggleDatasetMode={handleToggleDatasetMode}
+        onToggleDatasetMode={toggleDatasetMode}
         onExportPdf={handleExportPdf}
       />
 
@@ -52,34 +64,42 @@ export default function Home() {
                 {confidencePct}% Confidence
               </span>
               <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-ink-muted">
-                {MOCK_ASK_RESPONSE.citations.length} Citations
+                {citations.length} Citations
               </span>
             </div>
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
-            <div className="rounded-xl border border-line bg-surface-elevated p-4">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-                Forensic Query
-              </p>
-              <p className="mt-1.5 text-sm font-medium text-ink">
-                {PLANTED_FORENSICS_QUESTION}
-              </p>
-            </div>
+            {latestUserMessage && (
+              <div className="rounded-xl border border-line bg-surface-elevated p-4">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                  Forensic Query
+                </p>
+                <p className="mt-1.5 text-sm font-medium text-ink">
+                  {latestUserMessage.content}
+                </p>
+              </div>
+            )}
 
-            <article className="space-y-2.5 rounded-xl border border-line bg-canvas/60 p-4 text-sm leading-relaxed text-ink-secondary">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-accent">
-                  ChronoGraph Synthesis
-                </span>
-                <span className="font-mono text-[11px] text-ink-muted">
-                  2023-01 → 2023-10
-                </span>
-              </div>
-              <div className="whitespace-pre-line text-sm leading-6 text-ink">
-                {MOCK_ASK_RESPONSE.answer}
-              </div>
-            </article>
+            {latestAssistantMessage && (
+              <article className="space-y-2.5 rounded-xl border border-line bg-canvas/60 p-4 text-sm leading-relaxed text-ink-secondary">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-accent">
+                    {isStreaming
+                      ? "Streaming Synthesis..."
+                      : isLoading
+                        ? "Querying Graph..."
+                        : "ChronoGraph Synthesis"}
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-muted">
+                    2023-01 → 2023-10
+                  </span>
+                </div>
+                <div className="whitespace-pre-line text-sm leading-6 text-ink">
+                  {latestAssistantMessage.content}
+                </div>
+              </article>
+            )}
           </div>
 
           <div className="border-t border-line bg-surface-elevated/40 px-5 py-3">
@@ -103,8 +123,7 @@ export default function Home() {
                 Interactive Graph / Timeline
               </h2>
               <span className="font-mono text-[11px] text-ink-muted">
-                ({MOCK_ASK_RESPONSE.nodes.length} Nodes ·{" "}
-                {MOCK_ASK_RESPONSE.edges.length} Edges)
+                ({subgraph.nodes.length} Nodes · {subgraph.edges.length} Edges)
               </span>
             </div>
 
@@ -143,18 +162,18 @@ export default function Home() {
               </span>
               <p className="mt-3 max-w-md text-sm text-ink-muted">
                 {activeTab === "graph"
-                  ? `Ready to render ${MOCK_ASK_RESPONSE.nodes.length} forensic entities and ${MOCK_ASK_RESPONSE.edges.length} temporal relationships across Slack, Git, and Jira.`
-                  : `Ready to scrub ${MOCK_ASK_RESPONSE.citations.length} verified artifacts chronologically from Jan 2023 to Oct 2023.`}
+                  ? `Ready to render ${subgraph.nodes.length} forensic entities and ${subgraph.edges.length} temporal relationships across Slack, Git, and Jira.`
+                  : `Ready to scrub ${citations.length} verified artifacts chronologically from Jan 2023 to Oct 2023.`}
               </p>
             </div>
 
-            {MOCK_ASK_RESPONSE.cypher_query && (
+            {cypherQuery && (
               <div className="rounded-xl border border-line bg-surface p-3.5">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                   Executed Neo4j Cypher
                 </p>
                 <pre className="mt-1.5 overflow-x-auto font-mono text-xs leading-5 text-accent">
-                  {MOCK_ASK_RESPONSE.cypher_query}
+                  {cypherQuery}
                 </pre>
               </div>
             )}
