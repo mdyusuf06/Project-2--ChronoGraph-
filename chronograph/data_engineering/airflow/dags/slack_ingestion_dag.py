@@ -1,9 +1,11 @@
-from airflow import DAG
-from airflow.operators.python import PythonOperator
-from airflow.utils.dates import days_ago
 from datetime import timedelta
 import json
 import os
+from pathlib import Path
+
+from airflow import DAG
+from airflow.operators.python import PythonOperator
+from airflow.utils.dates import days_ago
 
 default_args = {
     "owner": "chronograph_de",
@@ -14,10 +16,15 @@ default_args = {
 
 
 def extract_slack(**context):
-    from data_engineering.connectors.slack_connector import SlackConnector
     from config.settings import get_settings
+    from data_engineering.connectors.slack_connector import SlackConnector
 
     settings = get_settings()
+    if not settings.slack_channel_ids:
+        print("⚠️ No SLACK_CHANNEL_IDS configured; skipping extraction")
+        context["ti"].xcom_push(key="slack_messages", value=[])
+        return
+
     connector = SlackConnector()
     all_messages = []
 
@@ -31,21 +38,23 @@ def extract_slack(**context):
 
 
 def save_raw_slack(**context):
-    """Save raw data to intermediate storage before graph extraction"""
-    messages = context["ti"].xcom_pull(key="slack_messages", task_ids="extract_slack")
-    output_path = "/opt/airflow/mock_data/slack_messages_raw.json"
+    """Save raw data to intermediate storage before graph extraction."""
+    messages = context["ti"].xcom_pull(key="slack_messages", task_ids="extract_slack") or []
+    raw_dir = Path(os.getenv("CHRONOGRAPH_RAW_DATA_DIR", "/opt/airflow/mock_data"))
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    output_path = raw_dir / "slack_messages_raw.json"
 
-    with open(output_path, "w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         json.dump(messages, f, indent=2, default=str)
 
     print(f"✅ Saved {len(messages)} messages to {output_path}")
 
 
 def trigger_extraction(**context):
-    """Hand off to Graph ML extraction pipeline"""
+    """Hand off to Graph ML extraction pipeline."""
     from graph_ml.extraction.triple_pipeline import TriplePipeline
 
-    messages = context["ti"].xcom_pull(key="slack_messages", task_ids="extract_slack")
+    messages = context["ti"].xcom_pull(key="slack_messages", task_ids="extract_slack") or []
     pipeline = TriplePipeline()
     triples_count = pipeline.process_batch(messages, source="slack")
     print(f"✅ Extracted and stored {triples_count} triples into Neo4j")

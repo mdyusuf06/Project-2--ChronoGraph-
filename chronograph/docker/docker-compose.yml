@@ -17,7 +17,7 @@ services:
     volumes:
       - neo4j_data:/data
       - neo4j_logs:/logs
-      - ./docker/neo4j/neo4j.conf:/conf/neo4j.conf
+      - ./neo4j/neo4j.conf:/conf/neo4j.conf
     networks:
       - chronograph_net
 
@@ -34,7 +34,9 @@ services:
 
   # ─── Workflow Orchestration ───────────────────────
   airflow:
-    build: ./docker/airflow
+    build:
+      context: ..
+      dockerfile: docker/airflow/Dockerfile
     container_name: chronograph_airflow
     ports:
       - "8080:8080"
@@ -42,12 +44,20 @@ services:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/airflow.db
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      PYTHONPATH: /opt/airflow
+      NEO4J_URI: bolt://neo4j:7687
+      OLLAMA_BASE_URL: http://ollama:11434
     volumes:
-      - ./data_engineering/airflow/dags:/opt/airflow/dags
-      - ./data_engineering/airflow/plugins:/opt/airflow/plugins
-      - ./data_engineering/mock_data:/opt/airflow/mock_data
+      - ../.env:/opt/airflow/.env:ro
+      - ../config:/opt/airflow/config
+      - ../data_engineering:/opt/airflow/data_engineering
+      - ../graph_ml:/opt/airflow/graph_ml
+      - ../data_engineering/airflow/dags:/opt/airflow/dags
+      - ../data_engineering/airflow/plugins:/opt/airflow/plugins
+      - ../data_engineering/mock_data:/opt/airflow/mock_data
     depends_on:
       - neo4j
+      - ollama
     networks:
       - chronograph_net
 
