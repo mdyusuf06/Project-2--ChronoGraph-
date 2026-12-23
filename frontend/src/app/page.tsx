@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChatPanel } from "@/src/components/ChatPanel";
 import { Navbar } from "@/src/components/Navbar";
 import { useChronoSession } from "@/src/hooks/useChronoSession";
 
@@ -15,10 +16,17 @@ export default function Home() {
     messages,
     subgraph,
     citations,
+    selectedCitationId,
+    highlightedNodeId,
     cypherQuery,
     confidence,
     isLoading,
     isStreaming,
+    error,
+    submitQuestion,
+    selectCitation,
+    cancelActiveRequest,
+    resetSession,
   } = useChronoSession();
 
   const [activeTab, setActiveTab] = useState<VisualizerTab>("graph");
@@ -27,13 +35,9 @@ export default function Home() {
     window.print();
   };
 
-  const confidencePct = Math.round((confidence ?? 0.95) * 100);
-  const latestUserMessage = [...messages]
-    .reverse()
-    .find((msg) => msg.role === "user");
-  const latestAssistantMessage = [...messages]
-    .reverse()
-    .find((msg) => msg.role === "assistant");
+  const highlightedNode = highlightedNodeId
+    ? subgraph.nodes.find((node) => node.id === highlightedNodeId) ?? null
+    : null;
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink lg:h-screen lg:overflow-hidden">
@@ -48,69 +52,20 @@ export default function Home() {
       {/* Responsive 50/50 Split-Screen Container */}
       <main className="grid flex-1 grid-cols-1 divide-y divide-line overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         {/* Left Pane: Narrative Chat */}
-        <section
-          aria-label="Narrative Chat"
-          className="flex min-h-[420px] flex-col overflow-hidden bg-surface lg:min-h-0"
-        >
-          <div className="flex items-center justify-between border-b border-line bg-surface-elevated/60 px-5 py-3">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-accent" />
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-                Narrative Chat
-              </h2>
-            </div>
-            <div className="flex items-center gap-2 font-mono text-[11px]">
-              <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-forensic-verified">
-                {confidencePct}% Confidence
-              </span>
-              <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-ink-muted">
-                {citations.length} Citations
-              </span>
-            </div>
-          </div>
-
-          <div className="flex-1 space-y-4 overflow-y-auto p-5">
-            {latestUserMessage && (
-              <div className="rounded-xl border border-line bg-surface-elevated p-4">
-                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-                  Forensic Query
-                </p>
-                <p className="mt-1.5 text-sm font-medium text-ink">
-                  {latestUserMessage.content}
-                </p>
-              </div>
-            )}
-
-            {latestAssistantMessage && (
-              <article className="space-y-2.5 rounded-xl border border-line bg-canvas/60 p-4 text-sm leading-relaxed text-ink-secondary">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-accent">
-                    {isStreaming
-                      ? "Streaming Synthesis..."
-                      : isLoading
-                        ? "Querying Graph..."
-                        : "ChronoGraph Synthesis"}
-                  </span>
-                  <span className="font-mono text-[11px] text-ink-muted">
-                    2023-01 → 2023-10
-                  </span>
-                </div>
-                <div className="whitespace-pre-line text-sm leading-6 text-ink">
-                  {latestAssistantMessage.content}
-                </div>
-              </article>
-            )}
-          </div>
-
-          <div className="border-t border-line bg-surface-elevated/40 px-5 py-3">
-            <div className="flex items-center justify-between rounded-lg border border-line bg-surface px-3.5 py-2 text-xs text-ink-muted">
-              <span>Ask a temporal forensic question...</span>
-              <span className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-                {datasetMode === "mock" ? "MOCK" : "LIVE"}
-              </span>
-            </div>
-          </div>
-        </section>
+        <ChatPanel
+          messages={messages}
+          citations={citations}
+          confidence={confidence}
+          datasetMode={datasetMode}
+          selectedCitationId={selectedCitationId}
+          isLoading={isLoading}
+          isStreaming={isStreaming}
+          error={error}
+          onSubmitQuestion={submitQuestion}
+          onSelectCitation={selectCitation}
+          onCancelRequest={cancelActiveRequest}
+          onResetSession={() => resetSession()}
+        />
 
         {/* Right Pane: Interactive Graph / Timeline */}
         <section
@@ -165,6 +120,17 @@ export default function Home() {
                   ? `Ready to render ${subgraph.nodes.length} forensic entities and ${subgraph.edges.length} temporal relationships across Slack, Git, and Jira.`
                   : `Ready to scrub ${citations.length} verified artifacts chronologically from Jan 2023 to Oct 2023.`}
               </p>
+
+              {highlightedNode && (
+                <div className="mt-4 rounded-lg border border-accent/40 bg-accent-subtle px-3.5 py-2 text-xs">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
+                    Synced Focus ({highlightedNode.label})
+                  </span>
+                  <p className="mt-0.5 font-medium text-ink">
+                    {highlightedNode.name}
+                  </p>
+                </div>
+              )}
             </div>
 
             {cypherQuery && (
