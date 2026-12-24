@@ -10,8 +10,6 @@ from pydantic import BaseModel
 
 from config.settings import get_settings
 
-settings = get_settings()
-
 
 # ── Output Schemas ─────────────────────────────────────────────────────────────
 class GraphNode(BaseModel):
@@ -37,6 +35,7 @@ class ExtractionResult(BaseModel):
 
 class RelationExtractor:
     def __init__(self):
+        settings = get_settings()
         self.llm = Ollama(
             model=settings.ollama_model,
             base_url=settings.ollama_base_url,
