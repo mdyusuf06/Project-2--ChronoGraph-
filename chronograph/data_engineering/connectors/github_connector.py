@@ -7,8 +7,6 @@ from loguru import logger
 from config.settings import get_settings
 from data_engineering.schemas.raw_schemas import GitHubPR
 
-settings = get_settings()
-
 
 def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
     """Normalize naive datetimes to UTC so comparisons never raise TypeError."""
@@ -21,8 +19,10 @@ def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 class GitHubConnector:
     def __init__(self):
+        settings = get_settings()
+        self._repo_name = settings.github_repo
         self.client = Github(settings.github_token)
-        self.repo = self.client.get_repo(settings.github_repo)
+        self.repo = self.client.get_repo(self._repo_name)
 
     def fetch_pull_requests(
         self,
@@ -61,7 +61,7 @@ class GitHubConnector:
                     content="\n".join(filter(None, content_parts)),
                     pr_number=pr.number,
                     pr_title=pr.title,
-                    repo=settings.github_repo,
+                    repo=self._repo_name,
                     state=pr.state,
                     merged_at=_ensure_utc(pr.merged_at),
                     metadata={
@@ -76,5 +76,5 @@ class GitHubConnector:
             logger.error(f"GitHub API error: {e}")
             raise
 
-        logger.info(f"✅ Fetched {len(prs)} PRs from {settings.github_repo}")
+        logger.info(f"✅ Fetched {len(prs)} PRs from {self._repo_name}")
         return prs

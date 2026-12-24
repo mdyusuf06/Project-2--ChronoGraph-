@@ -7,8 +7,6 @@ from loguru import logger
 from config.settings import get_settings
 from data_engineering.schemas.raw_schemas import JiraTicket
 
-settings = get_settings()
-
 
 def _parse_jira_timestamp(raw_ts: str) -> datetime:
     """Parse Jira ISO timestamp into a UTC-aware datetime."""
@@ -22,9 +20,10 @@ def _parse_jira_timestamp(raw_ts: str) -> datetime:
 
 class JiraConnector:
     def __init__(self):
+        self._settings = get_settings()
         self.client = JIRA(
-            server=settings.jira_server,
-            basic_auth=(settings.jira_email, settings.jira_api_token),
+            server=self._settings.jira_server,
+            basic_auth=(self._settings.jira_email, self._settings.jira_api_token),
         )
 
     def fetch_tickets(
@@ -33,7 +32,7 @@ class JiraConnector:
         since_date: Optional[str] = None,   # Format: "2023-01-01"
     ) -> list[JiraTicket]:
         """Fetch Jira issues and their comment history with pagination."""
-        project = project_key or settings.jira_project_key
+        project = project_key or self._settings.jira_project_key
         jql = f"project = {project} ORDER BY created ASC"
         if since_date:
             # Validate date format before interpolating into JQL
@@ -80,7 +79,7 @@ class JiraConnector:
                         status=issue.fields.status.name,
                         priority=getattr(issue.fields.priority, "name", None),
                         labels=issue.fields.labels or [],
-                        metadata={"jira_url": f"{settings.jira_server}/browse/{issue.key}"},
+                        metadata={"jira_url": f"{self._settings.jira_server}/browse/{issue.key}"},
                     ))
 
                 if len(issues) < page_size:

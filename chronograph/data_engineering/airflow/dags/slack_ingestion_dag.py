@@ -55,6 +55,10 @@ def trigger_extraction(**context):
     from graph_ml.extraction.triple_pipeline import TriplePipeline
 
     messages = context["ti"].xcom_pull(key="slack_messages", task_ids="extract_slack") or []
+    if not messages:
+        print("ℹ️ No Slack messages to process; skipping extraction")
+        return
+
     pipeline = TriplePipeline()
     triples_count = pipeline.process_batch(messages, source="slack")
     print(f"✅ Extracted and stored {triples_count} triples into Neo4j")

@@ -9,12 +9,12 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 from config.settings import get_settings
 from data_engineering.schemas.raw_schemas import SlackMessage
 
-settings = get_settings()
-
 
 class SlackConnector:
     def __init__(self):
+        settings = get_settings()
         self.client = WebClient(token=settings.slack_bot_token)
+        self._user_cache: dict[str, str] = {}
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
     def _fetch_history_page(
@@ -105,17 +105,22 @@ class SlackConnector:
                     break
 
             except SlackApiError as e:
-                logger.error(f"Slack API error for channel {channel_id}: {e.response['error']}")
+                error_detail = e.response.get("error", str(e)) if isinstance(e.response, dict) else str(e)
+                logger.error(f"Slack API error for channel {channel_id}: {error_detail}")
                 raise
 
         logger.info(f"✅ Fetched {len(messages)} messages from channel {channel_id}")
         return messages
 
     def _resolve_username(self, user_id: str) -> str:
-        """Resolve Slack user ID to display name."""
+        """Resolve Slack user ID to display name with in-memory caching."""
+        if user_id in self._user_cache:
+            return self._user_cache[user_id]
         try:
             info = self.client.users_info(user=user_id)
             profile = info["user"].get("profile", {})
-            return profile.get("display_name") or info["user"].get("name") or user_id
+            resolved = profile.get("display_name") or info["user"].get("name") or user_id
         except Exception:
-            return user_id  # fallback to raw ID
+            resolved = user_id  # fallback to raw ID
+        self._user_cache[user_id] = resolved
+        return resolved
