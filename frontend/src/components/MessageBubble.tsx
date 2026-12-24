@@ -43,13 +43,21 @@ function formatUtcTimestamp(isoTimestamp: string): string {
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
+function TypingCursor() {
+  return (
+    <span
+      aria-label="Streaming response"
+      className="animate-typing-cursor ml-1 inline-block h-4 w-1.5 translate-y-0.5 rounded-[1px] bg-accent align-baseline"
+    />
+  );
+}
+
 function renderInlineFormatting(
   text: string,
   citations: Citation[],
   selectedCitationId: string | null | undefined,
   onSelectCitation?: (recordId: string | null) => void
 ): ReactNode[] {
-  // Split on bold (**...**), inline code (`...`), and inline citations ([1]..[99])
   const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[\d+\])/g;
   const parts = text.split(tokenRegex);
 
@@ -114,69 +122,112 @@ function renderInlineFormatting(
   });
 }
 
+type NarrativeBlock =
+  | { type: "paragraph"; text: string }
+  | { type: "list"; items: string[] };
+
+function parseNarrativeBlocks(content: string): NarrativeBlock[] {
+  const lines = content.split("\n");
+  const blocks: NarrativeBlock[] = [];
+  let currentBullets: string[] = [];
+
+  const flushBullets = () => {
+    if (currentBullets.length === 0) return;
+    blocks.push({ type: "list", items: currentBullets });
+    currentBullets = [];
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushBullets();
+      continue;
+    }
+
+    if (trimmed.startsWith("- ")) {
+      currentBullets.push(trimmed.slice(2));
+      continue;
+    }
+
+    flushBullets();
+    blocks.push({ type: "paragraph", text: trimmed });
+  }
+
+  flushBullets();
+  return blocks;
+}
+
 function renderNarrativeBody(
   content: string,
   citations: Citation[],
   selectedCitationId: string | null | undefined,
+  isStreaming: boolean,
   onSelectCitation?: (recordId: string | null) => void
 ): ReactNode {
-  const lines = content.split("\n");
-  const blocks: ReactNode[] = [];
-  let bulletItems: string[] = [];
-
-  const flushBullets = (keyPrefix: string) => {
-    if (bulletItems.length === 0) return;
-    const items = bulletItems;
-    bulletItems = [];
-    blocks.push(
-      <ul key={keyPrefix} className="space-y-2.5 pl-1">
-        {items.map((item, idx) => (
-          <li key={idx} className="flex items-start gap-2.5 text-sm leading-6 text-ink-secondary">
-            <span
-              aria-hidden="true"
-              className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-            />
-            <span className="min-w-0 flex-1">
-              {renderInlineFormatting(
-                item,
-                citations,
-                selectedCitationId,
-                onSelectCitation
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-    );
-  };
-
-  lines.forEach((rawLine, index) => {
-    const trimmed = rawLine.trim();
-    if (!trimmed) {
-      flushBullets(`bullets-${index}`);
-      return;
-    }
-
-    if (trimmed.startsWith("- ")) {
-      bulletItems.push(trimmed.slice(2));
-      return;
-    }
-
-    flushBullets(`bullets-before-${index}`);
-    blocks.push(
-      <p key={`p-${index}`} className="text-sm leading-6 text-ink">
-        {renderInlineFormatting(
-          trimmed,
-          citations,
-          selectedCitationId,
-          onSelectCitation
-        )}
+  if (!content.trim() && isStreaming) {
+    return (
+      <p className="font-mono text-xs text-ink-muted">
+        Reconstructing temporal narrative
+        <TypingCursor />
       </p>
     );
-  });
+  }
 
-  flushBullets("bullets-end");
-  return <div className="space-y-3">{blocks}</div>;
+  const blocks = parseNarrativeBlocks(content);
+
+  return (
+    <div className="space-y-3">
+      {blocks.map((block, blockIndex) => {
+        const isLastBlock = blockIndex === blocks.length - 1;
+
+        if (block.type === "list") {
+          return (
+            <ul key={`list-${blockIndex}`} className="space-y-2.5 pl-1">
+              {block.items.map((item, itemIdx) => {
+                const isLastItem =
+                  isLastBlock && itemIdx === block.items.length - 1;
+                return (
+                  <li
+                    key={itemIdx}
+                    className="flex items-start gap-2.5 text-sm leading-6 text-ink-secondary"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                    />
+                    <span className="min-w-0 flex-1">
+                      {renderInlineFormatting(
+                        item,
+                        citations,
+                        selectedCitationId,
+                        onSelectCitation
+                      )}
+                      {isStreaming && isLastItem && <TypingCursor />}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        }
+
+        return (
+          <p
+            key={`p-${blockIndex}`}
+            className="text-sm leading-6 text-ink"
+          >
+            {renderInlineFormatting(
+              block.text,
+              citations,
+              selectedCitationId,
+              onSelectCitation
+            )}
+            {isStreaming && isLastBlock && <TypingCursor />}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 export function MessageBubble({
@@ -255,13 +306,8 @@ export function MessageBubble({
           message.content,
           citations,
           selectedCitationId,
+          isStreaming,
           onSelectCitation
-        )}
-        {isStreaming && (
-          <span
-            aria-hidden="true"
-            className="ml-1 inline-block h-4 w-1.5 animate-pulse bg-accent align-middle"
-          />
         )}
       </div>
 

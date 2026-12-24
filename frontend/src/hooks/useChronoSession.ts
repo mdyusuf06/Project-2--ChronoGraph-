@@ -6,9 +6,12 @@ import {
   MOCK_ASK_RESPONSE,
   PLANTED_FORENSICS_QUESTION,
 } from "@/src/data/mockForensicsData";
+import {
+  streamAskResponse,
+  type StreamTransport,
+} from "@/src/services/askService";
 import type {
   AskRequest,
-  AskResponse,
   Citation,
   GraphEdge,
   GraphNode,
@@ -35,6 +38,8 @@ export interface UseChronoSessionOptions {
   initialSessionId?: string;
   initialDatasetMode?: DatasetMode;
   apiBaseUrl?: string;
+  wsUrl?: string;
+  transport?: StreamTransport;
   seedMockConversation?: boolean;
 }
 
@@ -124,47 +129,6 @@ function findLinkedNodeId(
   return null;
 }
 
-function buildMockFollowUpResponse(question: string): AskResponse {
-  const normalized = question.toLowerCase();
-  const isPlantedMatch =
-    normalized.includes("aws") ||
-    normalized.includes("gcp") ||
-    normalized.includes("2023") ||
-    normalized.includes("concern");
-
-  if (isPlantedMatch) {
-    return {
-      ...MOCK_ASK_RESPONSE,
-      query_timestamp: new Date().toISOString(),
-    };
-  }
-
-  const matchingNodes = MOCK_ASK_RESPONSE.nodes.filter((node) =>
-    normalized.split(/\s+/).some((token) =>
-      token.length > 2 && node.name.toLowerCase().includes(token)
-    )
-  );
-  const selectedNodes =
-    matchingNodes.length > 0
-      ? matchingNodes
-      : MOCK_ASK_RESPONSE.nodes.slice(0, 6);
-  const selectedNodeIds = new Set(selectedNodes.map((n) => n.id));
-  const selectedEdges = MOCK_ASK_RESPONSE.edges.filter(
-    (edge) =>
-      selectedNodeIds.has(edge.source) || selectedNodeIds.has(edge.target)
-  );
-
-  return {
-    answer: `Mock forensic synthesis for "${question}":\n\n- Grounded against ${selectedNodes.length} temporal graph entities and ${selectedEdges.length} verified relationships from the 2023 AWS-to-GCP investigation dataset [1][6].\n- Switch to **Live API** in the header to execute against the FastAPI + Neo4j backend.`,
-    citations: MOCK_ASK_RESPONSE.citations.slice(0, 3),
-    nodes: selectedNodes,
-    edges: selectedEdges,
-    cypher_query: MOCK_ASK_RESPONSE.cypher_query,
-    query_timestamp: new Date().toISOString(),
-    confidence: 0.88,
-  };
-}
-
 export function useChronoSession(
   options: UseChronoSessionOptions = {}
 ): UseChronoSessionReturn {
@@ -172,6 +136,8 @@ export function useChronoSession(
     initialSessionId = DEFAULT_SESSION_ID,
     initialDatasetMode = "mock",
     apiBaseUrl = DEFAULT_API_BASE_URL,
+    wsUrl,
+    transport = "auto",
     seedMockConversation = true,
   } = options;
 
@@ -206,16 +172,11 @@ export function useChronoSession(
   const [error, setError] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
-  const streamTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clearAsyncHandles = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
-    }
-    if (streamTimerRef.current) {
-      clearInterval(streamTimerRef.current);
-      streamTimerRef.current = null;
     }
   }, []);
 
@@ -265,38 +226,6 @@ export function useChronoSession(
     setHighlightedNodeId(null);
   }, []);
 
-  const streamAssistantMessage = useCallback(
-    (assistantMessageId: string, response: AskResponse) => {
-      const fullText = response.answer;
-      const chunkSize = Math.max(12, Math.ceil(fullText.length / 28));
-      let cursor = 0;
-
-      setIsLoading(false);
-      setIsStreaming(true);
-
-      streamTimerRef.current = setInterval(() => {
-        cursor = Math.min(fullText.length, cursor + chunkSize);
-        const partial = fullText.slice(0, cursor);
-        const finished = cursor >= fullText.length;
-
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMessageId ? { ...msg, content: partial } : msg
-          )
-        );
-
-        if (finished) {
-          if (streamTimerRef.current) {
-            clearInterval(streamTimerRef.current);
-            streamTimerRef.current = null;
-          }
-          setIsStreaming(false);
-        }
-      }, 28);
-    },
-    []
-  );
-
   const submitQuestion = useCallback(
     async (
       question: string,
@@ -312,6 +241,9 @@ export function useChronoSession(
       setIsLoading(true);
       setIsStreaming(false);
 
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       const userMessage: ChatMessage = {
         id: buildMessageId("msg-user"),
         role: "user",
@@ -319,62 +251,113 @@ export function useChronoSession(
         timestamp: new Date().toISOString(),
       };
       const assistantMessageId = buildMessageId("msg-assistant");
+      let assistantCreated = false;
+
+      const ensureAssistantMessage = (
+        initialContent: string,
+        meta?: {
+          citations?: Citation[];
+          confidence?: number;
+          cypher_query?: string | null;
+          timestamp?: string;
+        }
+      ) => {
+        if (assistantCreated) return;
+        assistantCreated = true;
+        const placeholder: ChatMessage = {
+          id: assistantMessageId,
+          role: "assistant",
+          content: initialContent,
+          timestamp: meta?.timestamp ?? new Date().toISOString(),
+          citations: meta?.citations,
+          confidence: meta?.confidence,
+          cypher_query: meta?.cypher_query,
+        };
+        setMessages((prev) => [...prev, placeholder]);
+      };
 
       setMessages((prev) => [...prev, userMessage]);
 
       try {
-        let response: AskResponse;
-
-        if (datasetMode === "mock") {
-          await new Promise<void>((resolve) => setTimeout(resolve, 260));
-          response = buildMockFollowUpResponse(trimmed);
-        } else {
-          const controller = new AbortController();
-          abortControllerRef.current = controller;
-
-          const payload: AskRequest = {
+        await streamAskResponse({
+          mode: datasetMode,
+          apiBaseUrl,
+          wsUrl,
+          transport,
+          signal: controller.signal,
+          request: {
             question: trimmed,
             session_id: sessionId,
             ...overrides,
-          };
+          },
+          onMetadata: (meta) => {
+            setSubgraph({ nodes: meta.nodes, edges: meta.edges });
+            setCitations(meta.citations);
+            setCypherQuery(meta.cypher_query ?? null);
+            setConfidence(meta.confidence ?? null);
+            setIsLoading(false);
+            setIsStreaming(true);
 
-          const res = await fetch(
-            `${apiBaseUrl.replace(/\/+$/, "")}/ask`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload),
-              signal: controller.signal,
+            ensureAssistantMessage("", {
+              citations: meta.citations,
+              confidence: meta.confidence,
+              cypher_query: meta.cypher_query ?? null,
+              timestamp: meta.query_timestamp,
+            });
+          },
+          onToken: (_token, accumulated) => {
+            setIsLoading(false);
+            setIsStreaming(true);
+            if (!assistantCreated) {
+              ensureAssistantMessage(accumulated);
+              return;
             }
-          );
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantMessageId
+                  ? { ...msg, content: accumulated }
+                  : msg
+              )
+            );
+          },
+          onComplete: (finalResponse) => {
+            setSubgraph({
+              nodes: finalResponse.nodes ?? [],
+              edges: finalResponse.edges ?? [],
+            });
+            setCitations(finalResponse.citations ?? []);
+            setCypherQuery(finalResponse.cypher_query ?? null);
+            setConfidence(finalResponse.confidence ?? null);
 
-          if (!res.ok) {
-            throw new Error(`API request failed with status ${res.status}`);
-          }
+            if (!assistantCreated) {
+              ensureAssistantMessage(finalResponse.answer, {
+                citations: finalResponse.citations,
+                confidence: finalResponse.confidence,
+                cypher_query: finalResponse.cypher_query ?? null,
+                timestamp: finalResponse.query_timestamp,
+              });
+            } else {
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === assistantMessageId
+                    ? {
+                        ...msg,
+                        content: finalResponse.answer,
+                        citations: finalResponse.citations,
+                        confidence: finalResponse.confidence,
+                        cypher_query: finalResponse.cypher_query ?? null,
+                        timestamp:
+                          finalResponse.query_timestamp ?? msg.timestamp,
+                      }
+                    : msg
+                )
+              );
+            }
 
-          response = (await res.json()) as AskResponse;
-        }
-
-        setSubgraph({
-          nodes: response.nodes ?? [],
-          edges: response.edges ?? [],
+            setIsLoading(false);
+            setIsStreaming(false);
+          },
         });
-        setCitations(response.citations ?? []);
-        setCypherQuery(response.cypher_query ?? null);
-        setConfidence(response.confidence ?? null);
-
-        const assistantPlaceholder: ChatMessage = {
-          id: assistantMessageId,
-          role: "assistant",
-          content: "",
-          timestamp: response.query_timestamp ?? new Date().toISOString(),
-          citations: response.citations ?? [],
-          confidence: response.confidence,
-          cypher_query: response.cypher_query ?? null,
-        };
-
-        setMessages((prev) => [...prev, assistantPlaceholder]);
-        streamAssistantMessage(assistantMessageId, response);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
@@ -386,6 +369,10 @@ export function useChronoSession(
         setError(message);
         setIsLoading(false);
         setIsStreaming(false);
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
       }
     },
     [
@@ -393,7 +380,8 @@ export function useChronoSession(
       clearAsyncHandles,
       datasetMode,
       sessionId,
-      streamAssistantMessage,
+      transport,
+      wsUrl,
     ]
   );
 
@@ -401,8 +389,7 @@ export function useChronoSession(
     (nextSessionId?: string) => {
       clearAsyncHandles();
       const targetId =
-        nextSessionId ??
-        `forensics-${Date.now().toString(36)}`;
+        nextSessionId ?? `forensics-${Date.now().toString(36)}`;
       setSessionId(targetId);
       setMessages([]);
       setSubgraph({ nodes: [], edges: [] });
