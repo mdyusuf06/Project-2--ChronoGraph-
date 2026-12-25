@@ -1,8 +1,11 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import {
+  CITATION_SOURCE_STYLES,
+  CitedNarrative,
+} from "@/src/components/CitedNarrative";
 import type { ChatMessage } from "@/src/hooks/useChronoSession";
-import type { Citation, RawSource } from "@/src/types/chronograph";
+import type { RawSource } from "@/src/types/chronograph";
 
 export interface MessageBubbleProps {
   message: ChatMessage;
@@ -11,223 +14,12 @@ export interface MessageBubbleProps {
   onSelectCitation?: (recordId: string | null) => void;
 }
 
-const SOURCE_META: Record<
-  RawSource,
-  { label: string; badgeClass: string; dotClass: string }
-> = {
-  slack: {
-    label: "Slack",
-    badgeClass:
-      "border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-    dotClass: "bg-sky-500",
-  },
-  git: {
-    label: "Git",
-    badgeClass:
-      "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-    dotClass: "bg-emerald-500",
-  },
-  jira: {
-    label: "Jira",
-    badgeClass:
-      "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-    dotClass: "bg-amber-500",
-  },
-};
-
 function formatUtcTimestamp(isoTimestamp: string): string {
   const date = new Date(isoTimestamp);
   if (Number.isNaN(date.getTime())) {
     return isoTimestamp;
   }
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
-function TypingCursor() {
-  return (
-    <span
-      aria-label="Streaming response"
-      className="animate-typing-cursor ml-1 inline-block h-4 w-1.5 translate-y-0.5 rounded-[1px] bg-accent align-baseline"
-    />
-  );
-}
-
-function renderInlineFormatting(
-  text: string,
-  citations: Citation[],
-  selectedCitationId: string | null | undefined,
-  onSelectCitation?: (recordId: string | null) => void
-): ReactNode[] {
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[\d+\])/g;
-  const parts = text.split(tokenRegex);
-
-  return parts.map((part, index) => {
-    if (!part) return null;
-
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return (
-        <strong key={index} className="font-semibold text-ink">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return (
-        <code
-          key={index}
-          className="rounded border border-line bg-surface-elevated px-1.5 py-0.5 font-mono text-[12px] text-accent"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-
-    const citationMatch = /^\[(\d+)\]$/.exec(part);
-    if (citationMatch) {
-      const citationIdx = Number(citationMatch[1]) - 1;
-      const citation = citations[citationIdx];
-      if (!citation) {
-        return (
-          <span
-            key={index}
-            className="mx-0.5 inline-flex items-center rounded bg-surface-elevated px-1 font-mono text-[11px] text-ink-muted"
-          >
-            {part}
-          </span>
-        );
-      }
-
-      const isSelected = selectedCitationId === citation.record_id;
-      return (
-        <button
-          key={index}
-          type="button"
-          onClick={() =>
-            onSelectCitation?.(isSelected ? null : citation.record_id)
-          }
-          title={`${SOURCE_META[citation.source].label} · ${citation.author} (${formatUtcTimestamp(citation.timestamp)})`}
-          className={`mx-0.5 inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
-            isSelected
-              ? "border-accent bg-accent text-accent-fg"
-              : "border-accent/35 bg-accent-subtle text-accent hover:bg-accent hover:text-accent-fg"
-          }`}
-        >
-          {part}
-        </button>
-      );
-    }
-
-    return <Fragment key={index}>{part}</Fragment>;
-  });
-}
-
-type NarrativeBlock =
-  | { type: "paragraph"; text: string }
-  | { type: "list"; items: string[] };
-
-function parseNarrativeBlocks(content: string): NarrativeBlock[] {
-  const lines = content.split("\n");
-  const blocks: NarrativeBlock[] = [];
-  let currentBullets: string[] = [];
-
-  const flushBullets = () => {
-    if (currentBullets.length === 0) return;
-    blocks.push({ type: "list", items: currentBullets });
-    currentBullets = [];
-  };
-
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) {
-      flushBullets();
-      continue;
-    }
-
-    if (trimmed.startsWith("- ")) {
-      currentBullets.push(trimmed.slice(2));
-      continue;
-    }
-
-    flushBullets();
-    blocks.push({ type: "paragraph", text: trimmed });
-  }
-
-  flushBullets();
-  return blocks;
-}
-
-function renderNarrativeBody(
-  content: string,
-  citations: Citation[],
-  selectedCitationId: string | null | undefined,
-  isStreaming: boolean,
-  onSelectCitation?: (recordId: string | null) => void
-): ReactNode {
-  if (!content.trim() && isStreaming) {
-    return (
-      <p className="font-mono text-xs text-ink-muted">
-        Reconstructing temporal narrative
-        <TypingCursor />
-      </p>
-    );
-  }
-
-  const blocks = parseNarrativeBlocks(content);
-
-  return (
-    <div className="space-y-3">
-      {blocks.map((block, blockIndex) => {
-        const isLastBlock = blockIndex === blocks.length - 1;
-
-        if (block.type === "list") {
-          return (
-            <ul key={`list-${blockIndex}`} className="space-y-2.5 pl-1">
-              {block.items.map((item, itemIdx) => {
-                const isLastItem =
-                  isLastBlock && itemIdx === block.items.length - 1;
-                return (
-                  <li
-                    key={itemIdx}
-                    className="flex items-start gap-2.5 text-sm leading-6 text-ink-secondary"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                    />
-                    <span className="min-w-0 flex-1">
-                      {renderInlineFormatting(
-                        item,
-                        citations,
-                        selectedCitationId,
-                        onSelectCitation
-                      )}
-                      {isStreaming && isLastItem && <TypingCursor />}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          );
-        }
-
-        return (
-          <p
-            key={`p-${blockIndex}`}
-            className="text-sm leading-6 text-ink"
-          >
-            {renderInlineFormatting(
-              block.text,
-              citations,
-              selectedCitationId,
-              onSelectCitation
-            )}
-            {isStreaming && isLastBlock && <TypingCursor />}
-          </p>
-        );
-      })}
-    </div>
-  );
 }
 
 export function MessageBubble({
@@ -302,13 +94,13 @@ export function MessageBubble({
       </div>
 
       <div className="mt-3">
-        {renderNarrativeBody(
-          message.content,
-          citations,
-          selectedCitationId,
-          isStreaming,
-          onSelectCitation
-        )}
+        <CitedNarrative
+          content={message.content}
+          citations={citations}
+          isStreaming={isStreaming}
+          selectedCitationId={selectedCitationId}
+          onSelectCitation={onSelectCitation}
+        />
       </div>
 
       {citations.length > 0 && (
@@ -319,7 +111,7 @@ export function MessageBubble({
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {(Object.keys(sourceCounts) as RawSource[]).map((source) => {
-                const meta = SOURCE_META[source];
+                const meta = CITATION_SOURCE_STYLES[source];
                 return (
                   <span
                     key={source}
@@ -335,7 +127,7 @@ export function MessageBubble({
 
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {citations.map((citation, idx) => {
-              const meta = SOURCE_META[citation.source];
+              const meta = CITATION_SOURCE_STYLES[citation.source];
               const isSelected = selectedCitationId === citation.record_id;
               return (
                 <button
