@@ -12,7 +12,11 @@ ALLOWED_RELATIONS = set(RELATION_TYPES)
 
 
 class GraphBuilder:
-    """Persists validated Knowledge Graph triples into Neo4j."""
+    """
+    Injects extracted triples into Neo4j.
+    Design principle: MERGE (not CREATE) to avoid duplicate nodes and edges.
+    Every edge carries timestamp + source_id for temporal forensics.
+    """
 
     def __init__(self, driver: Optional[Driver] = None, ensure_schema: bool = True):
         self.driver = driver or get_driver()
@@ -20,16 +24,19 @@ class GraphBuilder:
             apply_schema()
 
     def insert_triple(self, triple: Triple) -> bool:
-        """Upsert a single validated triple into Neo4j. Returns True if persisted."""
-        subject_label = triple.subject.type
-        object_label = triple.object.type
+        """
+        Upsert a single triple into Neo4j.
+        MERGE ensures idempotency — safe to re-run ingestion.
+        """
+        subject_type = triple.subject.type
+        object_type = triple.object.type
         relation = triple.relation
 
-        if subject_label not in ALLOWED_NODE_LABELS:
-            logger.warning(f"Skipping triple with unsupported subject label: {subject_label}")
+        if subject_type not in ALLOWED_NODE_LABELS:
+            logger.warning(f"Skipping triple with unsupported subject label: {subject_type}")
             return False
-        if object_label not in ALLOWED_NODE_LABELS:
-            logger.warning(f"Skipping triple with unsupported object label: {object_label}")
+        if object_type not in ALLOWED_NODE_LABELS:
+            logger.warning(f"Skipping triple with unsupported object label: {object_type}")
             return False
         if relation not in ALLOWED_RELATIONS:
             logger.warning(f"Skipping triple with unsupported relation type: {relation}")
@@ -37,34 +44,48 @@ class GraphBuilder:
 
         # Labels and relationship types are whitelisted above before formatting Cypher.
         query = f"""
-        MERGE (s:{subject_label} {{name: $subject_name}})
-        ON CREATE SET s.first_seen = $timestamp
-        MERGE (o:{object_label} {{name: $object_name}})
-        ON CREATE SET o.first_seen = $timestamp
-        MERGE (s)-[r:{relation} {{source_id: $source_id, timestamp: $timestamp}}]->(o)
+        MERGE (s:{subject_type} {{name: $subject_name}})
+        ON CREATE SET s.first_seen = $timestamp, s.source = $source_id
+
+        MERGE (o:{object_type} {{name: $object_name}})
+        ON CREATE SET o.first_seen = $timestamp, o.source = $source_id
+
+        MERGE (s)-[r:{relation} {{
+            timestamp: $timestamp,
+            source_id: $source_id
+        }}]->(o)
         SET r.confidence = $confidence,
             r.evidence = $evidence
+
+        RETURN elementId(r) AS rel_id
         """
 
         with self.driver.session() as session:
-            session.run(
-                query,
-                subject_name=triple.subject.name,
-                object_name=triple.object.name,
-                source_id=triple.source_id,
-                timestamp=triple.timestamp,
-                confidence=triple.confidence,
-                evidence=triple.evidence,
-            )
+            result = session.run(query, {
+                "subject_name": triple.subject.name,
+                "object_name": triple.object.name,
+                "timestamp": triple.timestamp.isoformat(),
+                "source_id": triple.source_id,
+                "confidence": triple.confidence,
+                "evidence": triple.evidence or "",
+            })
+            record = result.single()
+            if record:
+                logger.debug(
+                    f"Inserted: ({triple.subject.name})"
+                    f"-[{triple.relation}]->"
+                    f"({triple.object.name}) @ {triple.timestamp.date()}"
+                )
         return True
 
-    def insert_triples(self, triples: list[Triple]) -> int:
-        """Persist a list of triples and return the count successfully written."""
-        inserted = 0
+    def insert_batch(self, triples: list[Triple]) -> int:
+        """Insert a list of triples, returning the count of successful insertions."""
+        success = 0
         for triple in triples:
             try:
                 if self.insert_triple(triple):
-                    inserted += 1
+                    success += 1
             except Exception as e:
-                logger.error(f"Failed to insert triple from {triple.source_id}: {e}")
-        return inserted
+                logger.error(f"Failed to insert triple {triple.source_id}: {e}")
+        logger.info(f"✅ Inserted {success}/{len(triples)} triples into Neo4j")
+        return success
