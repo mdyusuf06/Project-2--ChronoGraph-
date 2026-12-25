@@ -37,7 +37,7 @@ class TriplePipeline:
             msg_dict = self._normalize_message(item, source)
             result = self.extractor.extract(msg_dict)
             if result.triples:
-                total_inserted += self.graph_builder.insert_triples(result.triples)
+                total_inserted += self.graph_builder.insert_batch(result.triples)
 
         logger.info(
             f"✅ Processed {len(messages)} messages (source={source or 'mixed'}), "
