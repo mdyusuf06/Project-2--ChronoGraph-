@@ -8,9 +8,9 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { EmptyForensicsState } from "@/src/components/EmptyForensicsState";
 import { MessageBubble } from "@/src/components/MessageBubble";
 import type { DatasetMode } from "@/src/components/Navbar";
-import { PLANTED_FORENSICS_QUESTION } from "@/src/data/mockForensicsData";
 import type { ChatMessage } from "@/src/hooks/useChronoSession";
 import type { Citation } from "@/src/types/chronograph";
 
@@ -28,12 +28,6 @@ export interface ChatPanelProps {
   onCancelRequest?: () => void;
   onResetSession?: () => void;
 }
-
-const SUGGESTED_PROMPTS = [
-  PLANTED_FORENSICS_QUESTION,
-  "What security and IAM concerns did Marcus Vance raise in 2023?",
-  "Which commits unblocked the AWS-to-GCP production cutover?",
-];
 
 export function ChatPanel({
   messages,
@@ -139,29 +133,11 @@ export function ChatPanel({
       {/* Scrollable Message Thread */}
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center space-y-5 py-8 text-center">
-            <div className="space-y-1.5">
-              <p className="font-mono text-xs uppercase tracking-wider text-accent">
-                Temporal Forensic Investigation
-              </p>
-              <p className="max-w-md text-sm text-ink-muted">
-                Ask a chronological question across Slack, Git, and Jira
-                artifacts to reconstruct decisions, objections, and commits.
-              </p>
-            </div>
-            <div className="flex w-full max-w-lg flex-col gap-2">
-              {SUGGESTED_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => void onSubmitQuestion(prompt)}
-                  className="rounded-xl border border-line bg-surface-elevated/70 px-4 py-2.5 text-left text-xs font-medium text-ink-secondary transition-colors hover:border-accent/40 hover:bg-accent-subtle hover:text-ink"
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
-          </div>
+          <EmptyForensicsState
+            datasetMode={datasetMode}
+            disabled={isBusy}
+            onSelectQuestion={(question) => void onSubmitQuestion(question)}
+          />
         ) : (
           messages.map((message, index) => (
             <MessageBubble

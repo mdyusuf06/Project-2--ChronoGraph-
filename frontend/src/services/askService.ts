@@ -77,11 +77,66 @@ function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
 
 export function buildMockResponseForQuestion(question: string): AskResponse {
   const normalized = question.toLowerCase();
+
+  if (
+    normalized.includes("kubernetes") ||
+    normalized.includes("k8s") ||
+    normalized.includes("drove")
+  ) {
+    return {
+      ...MOCK_ASK_RESPONSE,
+      answer: `The Kubernetes (AWS EKS → GCP GKE Autopilot) migration was driven by four key contributors across architecture, governance, security, and data engineering:
+
+- **Priya Nair (Principal Infrastructure Architect):** Initiated the business case in **FIN-214** [1] and modeled the GKE Autopilot + BigQuery CUD savings (~34% TCO reduction, removing $68k/mo in NAT Gateway fees) [2].
+- **Elena Rostova (VP of Platform Engineering):** Formally ratified the EKS deprecation and GKE migration roadmap in **ADR-042** (PR #418) on June 15, 2023 [6].
+- **Marcus Vance (Staff SRE / Security Lead):** Enforced **SEC-389** security gates [5] and directly committed \`9f4c21a\` to bootstrap the production GKE Autopilot, VPC-SC perimeter, and 30-day Cloud KMS CMEK Terraform module [7].
+- **Devon Brooks (Senior Data Platform Engineer):** Isolated multi-cloud Terraform state workspaces [4] and shipped the dual-write CDC and cutover validation pipeline (\`c71e80b\`) through October 2023 [8].`,
+      query_timestamp: new Date().toISOString(),
+      confidence: 0.94,
+    };
+  }
+
+  if (
+    normalized.includes("concern") ||
+    normalized.includes("delay") ||
+    normalized.includes("q3") ||
+    normalized.includes("blocker")
+  ) {
+    return {
+      ...MOCK_ASK_RESPONSE,
+      answer: `Q3 production cutover was intentionally delayed from the originally proposed Q2/early-Q3 window by three concrete engineering and security concerns:
+
+- **IAM & Perimeter Blast Radius (March–April 2023):** Staff SRE Marcus Vance objected to an early cutover because GCP Workload Identity federation, VPC Service Controls (VPC-SC) perimeters, and 30-day Cloud KMS CMEK auto-rotation had not passed audit [3]. He formalized **SEC-389** as a hard release blocker [5].
+- **Spark Shuffle Latency & State Drift (March–May 2023):** Senior Data Engineer Devon Brooks benchmarked EMR-to-Dataproc migration and uncovered a +28% p95 shuffle latency spike on skewed Parquet partitions alongside Terraform state-lock drift risks [4].
+- **Mandatory 6-Week Shadow Validation (June–September 2023):** **ADR-042** mandated closing SEC-389 (` + "`9f4c21a`" + ` in July) [6][7] and completing dual-write CDC shadow validation (\`c71e80b\`) across August–September before final cutover sign-off in October [8].`,
+      query_timestamp: new Date().toISOString(),
+      confidence: 0.95,
+    };
+  }
+
+  if (
+    normalized.includes("opinion") ||
+    normalized.includes("shift") ||
+    normalized.includes("over time") ||
+    normalized.includes("sentiment")
+  ) {
+    return {
+      ...MOCK_ASK_RESPONSE,
+      answer: `Engineering sentiment toward GCP shifted from early cost-driven advocacy vs. security skepticism in Q1 to full operational consensus by October 2023:
+
+- **Jan–Feb 2023 (Cost-Led Advocacy):** Priya Nair escalated the +42% AWS egress spike (**FIN-214**) [1] and advocated for GCP GKE + BigQuery CUDs [2].
+- **Mar–Apr 2023 (Security & Data Pushback):** Both Marcus Vance and Devon Brooks argued against immediate GCP adoption—citing VPC-SC/KMS gaps [3], **SEC-389** audit requirements [5], and Dataproc shuffle regressions [4].
+- **Jun–Jul 2023 (Conditional Alignment):** After Terraform workspace isolation and **ADR-042** locked in hard guardrails [6], Marcus merged \`9f4c21a\` to resolve the security blockers [7].
+- **Aug–Oct 2023 (Validated Consensus):** Following 99.98% dual-write CDC parity in September–October, Marcus and the platform team signed off on final cutover, realizing $71k in first-cycle savings [8].`,
+      query_timestamp: new Date().toISOString(),
+      confidence: 0.93,
+    };
+  }
+
   const isPlantedMatch =
     normalized.includes("aws") ||
     normalized.includes("gcp") ||
-    normalized.includes("2023") ||
-    normalized.includes("concern");
+    normalized.includes("2023");
 
   if (isPlantedMatch) {
     return {

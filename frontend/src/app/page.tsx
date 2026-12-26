@@ -27,7 +27,7 @@ export default function Home() {
     selectCitation,
     cancelActiveRequest,
     resetSession,
-  } = useChronoSession();
+  } = useChronoSession({ seedMockConversation: false });
 
   const [activeTab, setActiveTab] = useState<VisualizerTab>("graph");
 
