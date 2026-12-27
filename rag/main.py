@@ -1,9 +1,23 @@
 """FastAPI application entrypoint for ChronoGraph Temporal RAG service."""
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import get_settings
+from app.routes.ask import router as ask_router
 from app.routes.health import router as health_router
 
-# TODO: Integrate LangChain + Neo4j Temporal GraphRAG pipeline and /ask routes.
-app = FastAPI(title="ChronoGraph RAG API", version="0.1.0")
+settings = get_settings()
+
+app = FastAPI(title=settings.app_name, version=settings.app_version)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.include_router(health_router)
+app.include_router(ask_router)
