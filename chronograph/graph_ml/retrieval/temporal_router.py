@@ -1,7 +1,11 @@
 from datetime import datetime, timezone
+from typing import Optional
+
 from loguru import logger
+from neo4j import Driver
+
 from graph_ml.neo4j.connection import get_driver
-from graph_ml.retrieval.nl_to_cypher import NLToCypherTranslator
+from graph_ml.retrieval.nl_to_cypher import NLToCypherTranslator, validate_read_only_cypher
 
 _UTC_MIN = datetime.min.replace(tzinfo=timezone.utc)
 
@@ -34,9 +38,13 @@ class TemporalRouter:
     3. Returns chronologically sorted subgraph for GPT-4o synthesis
     """
 
-    def __init__(self):
-        self.driver = get_driver()
-        self.translator = NLToCypherTranslator()
+    def __init__(
+        self,
+        driver: Optional[Driver] = None,
+        translator: Optional[NLToCypherTranslator] = None,
+    ):
+        self.driver = driver or get_driver()
+        self.translator = translator or NLToCypherTranslator()
 
     def retrieve(self, question: str) -> dict:
         """
@@ -45,7 +53,7 @@ class TemporalRouter:
           - cypher:    the generated query (for transparency/debugging)
           - metadata:  counts, time range covered
         """
-        cypher = self.translator.translate(question)
+        cypher = validate_read_only_cypher(self.translator.translate(question))
 
         try:
             with self.driver.session() as session:
@@ -53,6 +61,7 @@ class TemporalRouter:
                 records = [dict(r) for r in result]
 
             sorted_records = sorted(records, key=_parse_ts)
+            valid_timestamps = [ts for ts in (_parse_ts(r) for r in sorted_records) if ts != _UTC_MIN]
 
             logger.info(f"✅ Retrieved {len(sorted_records)} records for question: '{question[:50]}...'")
 
@@ -62,8 +71,8 @@ class TemporalRouter:
                 "metadata": {
                     "total_records": len(sorted_records),
                     "time_range": {
-                        "earliest": str(_parse_ts(sorted_records[0])) if sorted_records else None,
-                        "latest":   str(_parse_ts(sorted_records[-1])) if sorted_records else None,
+                        "earliest": valid_timestamps[0].isoformat() if valid_timestamps else None,
+                        "latest":   valid_timestamps[-1].isoformat() if valid_timestamps else None,
                     },
                 },
             }

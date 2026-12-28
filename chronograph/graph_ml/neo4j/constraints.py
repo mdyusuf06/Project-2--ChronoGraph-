@@ -2,7 +2,10 @@
 Run once at startup to enforce schema constraints.
 Ensures data integrity before any triples are inserted.
 """
+from typing import Optional
+
 from loguru import logger
+from neo4j import Driver
 
 from graph_ml.neo4j.connection import get_driver
 
@@ -37,10 +40,10 @@ CONSTRAINTS = [
 ]
 
 
-def apply_schema():
+def apply_schema(driver: Optional[Driver] = None):
     """Apply Neo4j uniqueness constraints and temporal/source indexes."""
-    driver = get_driver()
-    with driver.session() as session:
+    active_driver = driver or get_driver()
+    with active_driver.session() as session:
         for constraint in CONSTRAINTS:
             try:
                 session.run(constraint)
