@@ -21,7 +21,7 @@ class GraphBuilder:
     def __init__(self, driver: Optional[Driver] = None, ensure_schema: bool = True):
         self.driver = driver or get_driver()
         if ensure_schema:
-            apply_schema()
+            apply_schema(self.driver)
 
     def insert_triple(self, triple: Triple) -> bool:
         """
