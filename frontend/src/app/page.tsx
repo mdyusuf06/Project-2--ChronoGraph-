@@ -53,6 +53,7 @@ export default function Home() {
       <main className="grid flex-1 grid-cols-1 divide-y divide-line overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         {/* Left Pane: Narrative Chat */}
         <ChatPanel
+          sessionId={session_id}
           messages={messages}
           citations={citations}
           confidence={confidence}

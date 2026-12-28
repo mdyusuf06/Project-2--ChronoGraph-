@@ -12,9 +12,10 @@ import { EmptyForensicsState } from "@/src/components/EmptyForensicsState";
 import { MessageBubble } from "@/src/components/MessageBubble";
 import type { DatasetMode } from "@/src/components/Navbar";
 import type { ChatMessage } from "@/src/hooks/useChronoSession";
-import type { Citation } from "@/src/types/chronograph";
+import type { AskRequest, Citation } from "@/src/types/chronograph";
 
 export interface ChatPanelProps {
+  sessionId: string;
   messages: ChatMessage[];
   citations: Citation[];
   confidence: number | null;
@@ -23,13 +24,48 @@ export interface ChatPanelProps {
   isLoading: boolean;
   isStreaming: boolean;
   error: string | null;
-  onSubmitQuestion: (question: string) => void | Promise<void>;
+  onSubmitQuestion: (
+    question: string,
+    overrides?: Omit<AskRequest, "question">
+  ) => void | Promise<void>;
   onSelectCitation: (recordId: string | null) => void;
   onCancelRequest?: () => void;
   onResetSession?: () => void;
 }
 
+function buildDynamicFollowUps(
+  message: ChatMessage,
+  selectedCitationId: string | null
+): string[] {
+  const msgCitations = message.citations ?? [];
+  const selectedCitation = selectedCitationId
+    ? msgCitations.find((c) => c.record_id === selectedCitationId)
+    : undefined;
+  const gitOrAnyCitation =
+    selectedCitation ??
+    msgCitations.find((c) => c.source === "git") ??
+    msgCitations[0];
+
+  const authorChip = gitOrAnyCitation
+    ? `Show commits by ${gitOrAnyCitation.author}`
+    : "Show commits by this author";
+
+  const chips: string[] = [authorChip, "Compare Q1 vs Q4 stances"];
+
+  const lower = message.content.toLowerCase();
+  if (lower.includes("sec-389") || lower.includes("vpc-sc")) {
+    chips.push("How were SEC-389 blockers resolved?");
+  } else if (lower.includes("adr-042") || lower.includes("cutover")) {
+    chips.push("What engineering concerns delayed Q3?");
+  } else {
+    chips.push("How did opinions on GCP shift over time?");
+  }
+
+  return chips;
+}
+
 export function ChatPanel({
+  sessionId,
   messages,
   citations,
   confidence,
@@ -64,6 +100,13 @@ export function ChatPanel({
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
   }, []);
 
+  const submitWithSession = useCallback(
+    async (question: string) => {
+      await onSubmitQuestion(question, { session_id: sessionId });
+    },
+    [onSubmitQuestion, sessionId]
+  );
+
   const submitDraft = useCallback(async () => {
     const trimmed = draft.trim();
     if (!trimmed || isLoading || isStreaming) return;
@@ -71,8 +114,8 @@ export function ChatPanel({
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
-    await onSubmitQuestion(trimmed);
-  }, [draft, isLoading, isStreaming, onSubmitQuestion]);
+    await submitWithSession(trimmed);
+  }, [draft, isLoading, isStreaming, submitWithSession]);
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -100,7 +143,7 @@ export function ChatPanel({
       className="flex min-h-[420px] flex-col overflow-hidden bg-surface lg:min-h-0"
     >
       {/* Pane Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-line bg-surface-elevated/60 px-5 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-elevated/60 px-5 py-3">
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-accent" />
           <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
@@ -117,14 +160,29 @@ export function ChatPanel({
           <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-ink-muted">
             {citations.length} Citations
           </span>
-          {onResetSession && messages.length > 0 && (
+          {onResetSession && (
             <button
               type="button"
               onClick={onResetSession}
-              className="rounded-md border border-line bg-surface px-2 py-0.5 text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
-              title="Start a fresh investigation session"
+              disabled={messages.length === 0 && !isBusy}
+              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-0.5 font-sans text-[11px] font-medium text-ink-secondary transition-colors hover:border-accent/40 hover:bg-accent-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
+              title="Reset session and start a new investigation"
             >
-              Reset
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden="true"
+                className="h-3 w-3"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 5v14M5 12h14"
+                />
+              </svg>
+              <span>New Investigation</span>
             </button>
           )}
         </div>
@@ -136,22 +194,58 @@ export function ChatPanel({
           <EmptyForensicsState
             datasetMode={datasetMode}
             disabled={isBusy}
-            onSelectQuestion={(question) => void onSubmitQuestion(question)}
+            onSelectQuestion={(question) => void submitWithSession(question)}
           />
         ) : (
-          messages.map((message, index) => (
-            <MessageBubble
-              key={message.id}
-              message={message}
-              isStreaming={
-                isStreaming &&
-                index === messages.length - 1 &&
-                message.role === "assistant"
-              }
-              selectedCitationId={selectedCitationId}
-              onSelectCitation={onSelectCitation}
-            />
-          ))
+          messages.map((message, index) => {
+            const isMessageStreaming =
+              isStreaming &&
+              index === messages.length - 1 &&
+              message.role === "assistant";
+            const showFollowUps =
+              message.role === "assistant" &&
+              !isMessageStreaming &&
+              message.content.trim().length > 0;
+            const followUpChips = showFollowUps
+              ? buildDynamicFollowUps(message, selectedCitationId)
+              : [];
+
+            return (
+              <div key={message.id} className="space-y-2">
+                <MessageBubble
+                  message={message}
+                  isStreaming={isMessageStreaming}
+                  selectedCitationId={selectedCitationId}
+                  onSelectCitation={onSelectCitation}
+                />
+
+                {followUpChips.length > 0 && (
+                  <div
+                    aria-label="Follow-up forensic questions"
+                    className="flex flex-wrap items-center gap-1.5 pl-1"
+                  >
+                    <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                      Follow-ups:
+                    </span>
+                    {followUpChips.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void submitWithSession(chip)}
+                        className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-elevated/80 px-2.5 py-1 text-[11px] font-medium text-ink-secondary transition-colors hover:border-accent/45 hover:bg-accent-subtle hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <span>{chip}</span>
+                        <span aria-hidden="true" className="text-[10px]">
+                          →
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
 
         {isLoading && (

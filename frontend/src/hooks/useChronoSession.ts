@@ -61,7 +61,7 @@ export interface UseChronoSessionReturn {
   error: string | null;
   submitQuestion: (
     question: string,
-    overrides?: Omit<AskRequest, "question" | "session_id">
+    overrides?: Omit<AskRequest, "question">
   ) => Promise<void>;
   selectCitation: (recordId: string | null) => void;
   highlightNode: (nodeId: string | null) => void;
@@ -229,7 +229,7 @@ export function useChronoSession(
   const submitQuestion = useCallback(
     async (
       question: string,
-      overrides: Omit<AskRequest, "question" | "session_id"> = {}
+      overrides: Omit<AskRequest, "question"> = {}
     ) => {
       const trimmed = question.trim();
       if (!trimmed) return;
@@ -287,7 +287,7 @@ export function useChronoSession(
           signal: controller.signal,
           request: {
             question: trimmed,
-            session_id: sessionId,
+            session_id: overrides.session_id ?? sessionId,
             ...overrides,
           },
           onMetadata: (meta) => {

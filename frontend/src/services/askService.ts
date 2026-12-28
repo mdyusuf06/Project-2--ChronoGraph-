@@ -133,6 +133,53 @@ export function buildMockResponseForQuestion(question: string): AskResponse {
     };
   }
 
+  if (
+    normalized.includes("compare") ||
+    normalized.includes("q1") ||
+    normalized.includes("q4") ||
+    normalized.includes("stance")
+  ) {
+    return {
+      ...MOCK_ASK_RESPONSE,
+      answer: `Comparing Q1 vs Q4 2023 engineering stances across the temporal graph reveals a decisive convergence:
+
+- **Q1 2023 (Divided — Cost Urgency vs. Platform Risk):** Priya Nair pushed to exit AWS after **FIN-214** exposed a +42% QoQ spend surge ($261k) [1][2], whereas Marcus Vance and Devon Brooks argued against an immediate GCP switch due to unverified VPC-SC/CMEK controls and +28% Dataproc shuffle latency [3][4].
+- **Q2–Q3 2023 (Conditional Guardrails):** **SEC-389** and **ADR-042** bridged both camps by making security sign-off (\`9f4c21a\`) and 6-week dual-write shadow parity prerequisites [5][6][7].
+- **Q4 2023 (Unified Cutover):** With 99.98% CDC row parity verified across September–October, Marcus joined Priya and Devon in signing off on AWS teardown, capturing $71k in first-cycle savings [8].`,
+      query_timestamp: new Date().toISOString(),
+      confidence: 0.94,
+    };
+  }
+
+  if (normalized.includes("commit") && normalized.includes("by ")) {
+    const authorMatch = /by\s+([a-z\s]+)/i.exec(question);
+    const authorName = authorMatch ? authorMatch[1].trim() : "this author";
+    const authorNodes = MOCK_ASK_RESPONSE.nodes.filter(
+      (node) =>
+        node.label === "Commit" ||
+        node.label === "Decision" ||
+        node.name.toLowerCase().includes(authorName.toLowerCase())
+    );
+    const authorNodeIds = new Set(authorNodes.map((n) => n.id));
+    const authorEdges = MOCK_ASK_RESPONSE.edges.filter(
+      (edge) =>
+        authorNodeIds.has(edge.source) || authorNodeIds.has(edge.target)
+    );
+
+    return {
+      ...MOCK_ASK_RESPONSE,
+      answer: `Forensic commit & artifact trace for **${authorName}**:
+
+- **Infrastructure & Security Module (\`9f4c21a\`):** Merged July 19, 2023 by Marcus Vance to provision GKE Autopilot, VPC-SC ingress/egress perimeters, and 30-day Cloud KMS CMEK rotation, closing **SEC-389** [5][7].
+- **Dual-Write CDC Pipeline (\`c71e80b\`):** Shipped August 28, 2023 by Devon Brooks to mirror S3/GCS partitions and enable canary cutover flags across the 6-week validation window [8].
+- **Governance Approval (\`ADR-042\` / PR #418):** Ratified June 15, 2023 by Elena Rostova with isolated Terraform state workspaces protecting multi-cloud deploys [4][6].`,
+      nodes: authorNodes.length > 0 ? authorNodes : MOCK_ASK_RESPONSE.nodes,
+      edges: authorEdges.length > 0 ? authorEdges : MOCK_ASK_RESPONSE.edges,
+      query_timestamp: new Date().toISOString(),
+      confidence: 0.92,
+    };
+  }
+
   const isPlantedMatch =
     normalized.includes("aws") ||
     normalized.includes("gcp") ||
