@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { EmptyForensicsState } from "@/src/components/EmptyForensicsState";
+import { ForensicsLoadingState } from "@/src/components/ForensicsLoadingState";
 import { MessageBubble } from "@/src/components/MessageBubble";
 import type { DatasetMode } from "@/src/components/Navbar";
 import type { ChatMessage } from "@/src/hooks/useChronoSession";
@@ -248,13 +249,12 @@ export function ChatPanel({
           })
         )}
 
-        {isLoading && (
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface-elevated/60 px-4 py-3 text-xs text-ink-muted">
-            <span className="h-2 w-2 animate-ping rounded-full bg-accent" />
-            <span className="font-mono">
-              Executing temporal Cypher traversal and grounding evidence...
-            </span>
-          </div>
+        {(isLoading || isStreaming) && (
+          <ForensicsLoadingState
+            isLoading={isLoading}
+            isStreaming={isStreaming}
+            datasetMode={datasetMode}
+          />
         )}
 
         {error && (

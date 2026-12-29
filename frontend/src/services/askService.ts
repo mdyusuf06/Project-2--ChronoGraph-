@@ -232,7 +232,7 @@ async function streamMockResponse(options: StreamAskOptions): Promise<AskRespons
     onComplete,
   } = options;
 
-  await waitWithSignal(220, signal);
+  await waitWithSignal(960, signal);
 
   const response = buildMockResponseForQuestion(request.question);
   onMetadata?.({
