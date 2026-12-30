@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException
 
 from app.rag.cypher_generator import generate_cypher
+from app.retrieval.neo4j_retriever import Neo4jRetriever
 from app.schemas import AskRequest, AskResponse, Subgraph
 
 router = APIRouter(tags=["ask"])
@@ -10,14 +11,11 @@ router = APIRouter(tags=["ask"])
 
 @router.post("/ask", response_model=AskResponse)
 def ask_question(payload: AskRequest) -> AskResponse:
-    """Handle a forensic question and return a structured Temporal RAG response.
-
-    Week 2 scope: runs Query Understanding (entities, time range, intent) and
-    Text-to-Cypher generation. Live Neo4j retrieval and GPT-4o narrative
-    synthesis will be connected in Week 3.
-    """
+    """Handle a forensic question through Query Understanding, Cypher, and retrieval."""
     try:
         generated = generate_cypher(payload.question)
+        retriever = Neo4jRetriever()
+        retrieval = retriever.retrieve(generated)
     except Exception as exc:
         raise HTTPException(
             status_code=500,
@@ -30,8 +28,9 @@ def ask_question(payload: AskRequest) -> AskResponse:
     )
     answer = (
         f"Query understood (intent={understanding.intent}, entities={entities_text}). "
-        "Generated read-only Cypher query; live Neo4j retrieval and GPT-4o "
-        "answer synthesis will run once Week 3 retrieval is connected."
+        f"Retrieved {len(retrieval.records)} graph event(s) from {retrieval.source} "
+        "using read-only Cypher; chronological sorting and GPT-4o cited synthesis "
+        "will complete in upcoming Week 3 steps."
     )
 
     return AskResponse(
@@ -39,6 +38,6 @@ def ask_question(payload: AskRequest) -> AskResponse:
         citations=[],
         subgraph=Subgraph(),
         session_id=payload.session_id,
-        cypher_used=generated.cypher,
+        cypher_used=retrieval.cypher_used,
         understanding=understanding,
     )
