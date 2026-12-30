@@ -39,8 +39,11 @@ def extract_slack(**context):
 
 def save_raw_slack(**context):
     """Save raw data to intermediate storage before graph extraction."""
+    from config.settings import get_settings
+
     messages = context["ti"].xcom_pull(key="slack_messages", task_ids="extract_slack") or []
-    raw_dir = Path(os.getenv("CHRONOGRAPH_RAW_DATA_DIR", "/opt/airflow/mock_data"))
+    raw_dir_env = os.getenv("CHRONOGRAPH_RAW_DATA_DIR")
+    raw_dir = Path(raw_dir_env) if raw_dir_env else get_settings().chronograph_raw_dir
     raw_dir.mkdir(parents=True, exist_ok=True)
     output_path = raw_dir / "slack_messages_raw.json"
 
