@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChatPanel } from "@/src/components/ChatPanel";
+import { GraphCanvas } from "@/src/components/GraphCanvas";
 import { Navbar } from "@/src/components/Navbar";
 import { useChronoSession } from "@/src/hooks/useChronoSession";
 
@@ -25,6 +26,7 @@ export default function Home() {
     error,
     submitQuestion,
     selectCitation,
+    highlightNode,
     cancelActiveRequest,
     resetSession,
   } = useChronoSession({ seedMockConversation: false });
@@ -71,9 +73,9 @@ export default function Home() {
         {/* Right Pane: Interactive Graph / Timeline */}
         <section
           aria-label="Interactive Graph and Timeline"
-          className="bg-forensic-grid flex min-h-[420px] flex-col overflow-hidden bg-canvas lg:min-h-0"
+          className="bg-forensic-grid flex min-h-[460px] flex-col overflow-hidden bg-canvas lg:min-h-0"
         >
-          <div className="flex items-center justify-between border-b border-line bg-surface/90 px-5 py-3 backdrop-blur-xs">
+          <div className="flex shrink-0 items-center justify-between border-b border-line bg-surface/90 px-5 py-3 backdrop-blur-xs">
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                 Interactive Graph / Timeline
@@ -109,39 +111,62 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="flex flex-1 flex-col justify-between gap-4 overflow-y-auto p-5">
-            <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-line-strong bg-surface/75 p-6 text-center backdrop-blur-xs">
-              <span className="rounded-full border border-line bg-surface-elevated px-3 py-1 font-mono text-[11px] text-accent">
-                {activeTab === "graph"
-                  ? "Temporal Subgraph Canvas"
-                  : "Chronological Event Scrubber"}
-              </span>
-              <p className="mt-3 max-w-md text-sm text-ink-muted">
-                {activeTab === "graph"
-                  ? `Ready to render ${subgraph.nodes.length} forensic entities and ${subgraph.edges.length} temporal relationships across Slack, Git, and Jira.`
-                  : `Ready to scrub ${citations.length} verified artifacts chronologically from Jan 2023 to Oct 2023.`}
-              </p>
-
-              {highlightedNode && (
-                <div className="mt-4 rounded-lg border border-accent/40 bg-accent-subtle px-3.5 py-2 text-xs">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
-                    Synced Focus ({highlightedNode.label})
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {activeTab === "graph" ? (
+              <GraphCanvas
+                nodes={subgraph.nodes}
+                edges={subgraph.edges}
+                highlightedNodeId={highlightedNodeId}
+                selectedCitationId={selectedCitationId}
+                onSelectNode={highlightNode}
+                onSelectCitation={selectCitation}
+              />
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+                <div className="max-w-md rounded-xl border border-dashed border-line-strong bg-surface/80 p-6 backdrop-blur-xs">
+                  <span className="rounded-full border border-line bg-surface-elevated px-3 py-1 font-mono text-[11px] text-accent">
+                    Chronological Event Scrubber
                   </span>
-                  <p className="mt-0.5 font-medium text-ink">
-                    {highlightedNode.name}
+                  <p className="mt-3 text-sm text-ink-muted">
+                    Ready to scrub {citations.length} verified artifacts
+                    chronologically from Jan 2023 to Oct 2023.
                   </p>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            {cypherQuery && (
-              <div className="rounded-xl border border-line bg-surface p-3.5">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                  Executed Neo4j Cypher
-                </p>
-                <pre className="mt-1.5 overflow-x-auto font-mono text-xs leading-5 text-accent">
-                  {cypherQuery}
-                </pre>
+            {(highlightedNode || cypherQuery) && (
+              <div className="shrink-0 space-y-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xs">
+                {highlightedNode && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent-subtle px-3 py-1.5 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
+                        Synced Focus ({highlightedNode.label})
+                      </span>
+                      <p className="truncate font-medium text-ink">
+                        {highlightedNode.name}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => highlightNode(null)}
+                      className="shrink-0 font-mono text-[10px] text-accent hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
+                {cypherQuery && (
+                  <details className="rounded-lg border border-line bg-surface-elevated/60 px-3 py-2">
+                    <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                      Executed Neo4j Cypher
+                    </summary>
+                    <pre className="mt-1.5 overflow-x-auto font-mono text-[11px] leading-5 text-accent">
+                      {cypherQuery}
+                    </pre>
+                  </details>
+                )}
               </div>
             )}
           </div>
