@@ -6,21 +6,23 @@ import {
   Background,
   BackgroundVariant,
   Controls,
-  Handle,
   MarkerType,
   MiniMap,
   Panel,
-  Position,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
   useNodesState,
   useReactFlow,
   type Edge,
-  type Node,
-  type NodeProps,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo } from "react";
+import {
+  CustomForensicsNode,
+  FORENSIC_NODE_STYLES,
+  type CustomForensicsFlowNode,
+  type ForensicNodeData,
+} from "@/src/components/graph/CustomForensicsNode";
 import { useTheme } from "@/src/context/ThemeContext";
 import type {
   GraphEdge,
@@ -37,67 +39,6 @@ export interface GraphCanvasProps {
   onSelectNode?: (nodeId: string | null) => void;
   onSelectCitation?: (recordId: string | null) => void;
 }
-
-interface ForensicNodeData extends Record<string, unknown> {
-  label: GraphNodeLabel;
-  title: string;
-  timestamp?: string | null;
-  url?: string | null;
-  isHighlighted: boolean;
-  isDimmed: boolean;
-}
-
-type ForensicFlowNode = Node<ForensicNodeData, "forensic">;
-
-const NODE_STYLE_MAP: Record<
-  GraphNodeLabel,
-  {
-    badge: string;
-    accentColor: string;
-    ringClass: string;
-    dotClass: string;
-    layer: number;
-  }
-> = {
-  Person: {
-    badge: "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-300",
-    accentColor: "#0ea5e9",
-    ringClass: "border-sky-500/50",
-    dotClass: "bg-sky-500",
-    layer: 0,
-  },
-  Ticket: {
-    badge: "border-blue-500/40 bg-blue-500/15 text-blue-600 dark:text-blue-300",
-    accentColor: "#3b82f6",
-    ringClass: "border-blue-500/50",
-    dotClass: "bg-blue-500",
-    layer: 1,
-  },
-  Technology: {
-    badge:
-      "border-purple-500/40 bg-purple-500/15 text-purple-600 dark:text-purple-300",
-    accentColor: "#a855f7",
-    ringClass: "border-purple-500/50",
-    dotClass: "bg-purple-500",
-    layer: 1,
-  },
-  Decision: {
-    badge:
-      "border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300",
-    accentColor: "#f59e0b",
-    ringClass: "border-amber-500/50",
-    dotClass: "bg-amber-500",
-    layer: 2,
-  },
-  Commit: {
-    badge:
-      "border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-    accentColor: "#10b981",
-    ringClass: "border-emerald-500/50",
-    dotClass: "bg-emerald-500",
-    layer: 2,
-  },
-};
 
 const EDGE_STYLE_MAP: Record<
   GraphEdgeType,
@@ -120,53 +61,8 @@ const EDGE_STYLE_MAP: Record<
   },
 };
 
-function ForensicGraphNode({ data }: NodeProps<ForensicFlowNode>) {
-  const meta = NODE_STYLE_MAP[data.label];
-  const shortDate = data.timestamp ? data.timestamp.slice(0, 10) : null;
-
-  return (
-    <div
-      className={`min-w-[200px] max-w-[232px] rounded-xl border bg-surface px-3 py-2.5 shadow-sm transition-all ${
-        data.isHighlighted
-          ? "border-accent ring-2 ring-accent/45 shadow-md"
-          : `${meta.ringClass} hover:border-accent/60`
-      } ${data.isDimmed ? "opacity-45" : "opacity-100"}`}
-    >
-      <Handle
-        type="target"
-        position={Position.Left}
-        className="!h-2 !w-2 !border-surface !bg-accent"
-      />
-
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider ${meta.badge}`}
-        >
-          <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-          {data.label}
-        </span>
-        {shortDate && (
-          <span className="font-mono text-[10px] text-ink-muted">
-            {shortDate}
-          </span>
-        )}
-      </div>
-
-      <p className="mt-1.5 text-xs font-semibold leading-snug text-ink">
-        {data.title}
-      </p>
-
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="!h-2 !w-2 !border-surface !bg-accent"
-      />
-    </div>
-  );
-}
-
 const NODE_TYPES = {
-  forensic: ForensicGraphNode,
+  forensic: CustomForensicsNode,
 };
 
 function computeLayeredForceLayout(
@@ -176,7 +72,7 @@ function computeLayeredForceLayout(
   const columns: Record<number, GraphNode[]> = { 0: [], 1: [], 2: [] };
 
   for (const node of graphNodes) {
-    const layer = NODE_STYLE_MAP[node.label]?.layer ?? 1;
+    const layer = FORENSIC_NODE_STYLES[node.label]?.layer ?? 1;
     columns[layer].push(node);
   }
 
@@ -190,8 +86,8 @@ function computeLayeredForceLayout(
   }
 
   const positions: Record<string, { x: number; y: number }> = {};
-  const xStep = 310;
-  const yStep = 114;
+  const xStep = 320;
+  const yStep = 132;
 
   for (const layerKey of [0, 1, 2]) {
     const col = columns[layerKey];
@@ -271,7 +167,7 @@ function GraphCanvasInner({
     [nodes, edges]
   );
 
-  const flowNodes = useMemo<ForensicFlowNode[]>(() => {
+  const flowNodes = useMemo<CustomForensicsFlowNode[]>(() => {
     const hasHighlight = Boolean(highlightedNodeId);
     const connectedToHighlight = new Set<string>();
     if (highlightedNodeId) {
@@ -294,6 +190,7 @@ function GraphCanvasInner({
         title: node.name,
         timestamp: node.timestamp,
         url: node.url,
+        properties: node.properties,
         isHighlighted: highlightedNodeId === node.id,
         isDimmed: hasHighlight && !connectedToHighlight.has(node.id),
       },
@@ -426,7 +323,7 @@ function GraphCanvasInner({
           }
         }}
         onPaneClick={() => onSelectNode?.(null)}
-        colorMode={isDark ? "dark" : "light"}
+        forceColorMode={isDark ? "dark" : "light"}
         fitView
         fitViewOptions={{ padding: 0.18 }}
         minZoom={0.35}
@@ -450,7 +347,7 @@ function GraphCanvasInner({
           pannable
           nodeColor={(node) => {
             const label = (node.data as ForensicNodeData | undefined)?.label;
-            return label ? NODE_STYLE_MAP[label].accentColor : "#0ea5e9";
+            return label ? FORENSIC_NODE_STYLES[label].accentColor : "#0ea5e9";
           }}
           className="!rounded-lg !border !border-line !bg-surface/90 !shadow-sm"
           maskColor={
@@ -480,14 +377,16 @@ function GraphCanvasInner({
           className="hidden max-w-xs rounded-lg border border-line bg-surface/90 px-2.5 py-2 text-[10px] backdrop-blur-xs sm:block"
         >
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-ink-muted">
-            {(Object.keys(NODE_STYLE_MAP) as GraphNodeLabel[]).map((label) => (
-              <span key={label} className="inline-flex items-center gap-1">
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${NODE_STYLE_MAP[label].dotClass}`}
-                />
-                {label}
-              </span>
-            ))}
+            {(Object.keys(FORENSIC_NODE_STYLES) as GraphNodeLabel[]).map(
+              (label) => (
+                <span key={label} className="inline-flex items-center gap-1">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${FORENSIC_NODE_STYLES[label].dotClass}`}
+                  />
+                  {label}
+                </span>
+              )
+            )}
           </div>
         </Panel>
       </ReactFlow>
