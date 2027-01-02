@@ -10,6 +10,10 @@ from typing import Any
 
 from app.rag.cypher_generator import GeneratedCypher
 from app.retrieval.neo4j_retriever import Neo4jRetriever, RetrievalResult
+from app.retrieval.temporal_sorter import (
+    sort_events_chronologically,
+    sort_subgraph_chronologically,
+)
 from app.schemas import GraphEdge, GraphNode, QueryUnderstanding, Subgraph, TimeRange
 
 _SLUG_PATTERN = re.compile(r"[^a-z0-9]+")
@@ -264,10 +268,21 @@ class SubgraphRetriever:
         generated: GeneratedCypher,
         limit: int = 25,
     ) -> SubgraphRetrievalOutput:
-        """Execute generated Cypher and return both records and normalized Subgraph."""
+        """Execute generated Cypher and return chronologically sorted records and Subgraph."""
         retrieval = self._retriever.retrieve(generated, limit=limit)
-        subgraph = build_subgraph_from_records(retrieval.records)
-        return SubgraphRetrievalOutput(subgraph=subgraph, retrieval=retrieval)
+        sorted_records = sort_events_chronologically(retrieval.records, ascending=True)
+        sorted_retrieval = RetrievalResult(
+            records=sorted_records,
+            source=retrieval.source,
+            cypher_used=retrieval.cypher_used,
+            parameters=retrieval.parameters,
+            fallback_reason=retrieval.fallback_reason,
+        )
+        subgraph = sort_subgraph_chronologically(
+            build_subgraph_from_records(sorted_records),
+            ascending=True,
+        )
+        return SubgraphRetrievalOutput(subgraph=subgraph, retrieval=sorted_retrieval)
 
     def get_entity_neighbors(
         self,
